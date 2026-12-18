@@ -184,7 +184,7 @@ const submitMatch = async (request, env) => {
             'Content-Type': 'application/json',
             'apikey': env.SUPABASE_SERVICE_KEY,
             'Authorization': `Bearer ${env.SUPABASE_SERVICE_KEY}`,
-            'Prefer': 'return.minimal'
+            'Prefer': 'return=minimal'
           },
           body: JSON.stringify({ pgn_string, result, match_type })
         });
@@ -206,7 +206,7 @@ const submitMatch = async (request, env) => {
     }
 
     // AXiM Core reward submission (idempotent)
-    const referenceId = `match_${crypto.randomUUID()}_${passportJwt}`;
+    const referenceId = `match_${crypto.randomUUID()}`;
     try {
       const coreResponse = await fetch(`${env.AXIM_CORE_URL}/v1/gaming/credits/award`, {
         method: 'POST',

@@ -19,29 +19,45 @@ const evaluateBoard = (game) => {
   return totalEvaluation;
 };
 
-const minimax = (game, depth, isMaximizingPlayer) => {
-  if (depth === 0) return -evaluateBoard(game);
+const MATE_SCORE = 100000;
+
+const evaluateForSideToMove = (game) => {
+  const perspective = game.turn() === 'w' ? 1 : -1;
+  return evaluateBoard(game) * perspective;
+};
+
+const negamax = (game, depth, alpha, beta) => {
+  if (game.isCheckmate()) {
+    return -(MATE_SCORE + depth);
+  }
+  if (game.isDraw()) {
+    return 0;
+  }
+  if (depth === 0) {
+    return evaluateForSideToMove(game);
+  }
 
   const moves = game.moves();
-  if (isMaximizingPlayer) {
-    let bestEval = -9999;
-    for (const move of moves) {
-      game.move(move);
-      const evaluation = minimax(game, depth - 1, false);
-      game.undo();
-      bestEval = Math.max(bestEval, evaluation);
-    }
-    return bestEval;
-  } else {
-    let bestEval = 9999;
-    for (const move of moves) {
-      game.move(move);
-      const evaluation = minimax(game, depth - 1, true);
-      game.undo();
-      bestEval = Math.min(bestEval, evaluation);
-    }
-    return bestEval;
+  if (moves.length === 0) {
+    return game.inCheck() ? -(MATE_SCORE + depth) : 0;
   }
+
+  let bestEval = -Infinity;
+  for (const move of moves) {
+    game.move(move);
+    const evaluation = -negamax(game, depth - 1, -beta, -alpha);
+    game.undo();
+    if (evaluation > bestEval) {
+      bestEval = evaluation;
+    }
+    if (evaluation > alpha) {
+      alpha = evaluation;
+    }
+    if (alpha >= beta) {
+      break;
+    }
+  }
+  return bestEval;
 };
 
 export const getBestMove = (game, difficulty = 'normal') => {
@@ -53,20 +69,25 @@ export const getBestMove = (game, difficulty = 'normal') => {
     return moves[Math.floor(Math.random() * moves.length)];
   }
 
-  // Normal/Hard: Basic Minimax
+  // Normal/Hard: Negamax with alpha-beta pruning
   const depth = difficulty === 'hard' ? 3 : 2;
-  let bestMove = null;
-  let bestValue = 9999;
+  let bestMove = moves[0];
+  let bestValue = -Infinity;
+  let alpha = -Infinity;
+  const beta = Infinity;
 
   for (const move of moves) {
     game.move(move);
-    const boardValue = minimax(game, depth - 1, true);
+    const boardValue = -negamax(game, depth - 1, -beta, -alpha);
     game.undo();
-    if (boardValue <= bestValue) {
+    if (boardValue > bestValue) {
       bestValue = boardValue;
       bestMove = move;
     }
+    if (boardValue > alpha) {
+      alpha = boardValue;
+    }
   }
 
-  return bestMove || moves[0];
+  return bestMove;
 };
