@@ -47,13 +47,13 @@ export const useChessStore = create((set, get) => ({
     set({ gameMode: mode });
   },
 
-  setPieceSet: (set) => set({ pieceSet: set }),
+  setPieceSet: (pieceSet) => set({ pieceSet }),
   setSelectedSquare: (square) => set({ selectedSquare: square }),
   setOptionSquares: (squares) => set({ optionSquares: squares }),
   setDifficulty: (level) => set({ difficulty: level }),
   setBoardOrientation: (side) => set({ boardOrientation: side }),
-  toggleHints: () => set((state) => ({ showHints: !state, optionSquares: {}, selectedSquare: null })),
-  toggleSound: () => set((state) => ({ soundEnabled: !state })),
+  toggleHints: () => set((state) => ({ showHints: !state.showHints, optionSquares: {}, selectedSquare: null })),
+  toggleSound: () => set((state) => ({ soundEnabled: !state.soundEnabled })),
 
   tickTimers: () => {
     const { game, timers, isPaused, gameOver, gameMode } = get();
