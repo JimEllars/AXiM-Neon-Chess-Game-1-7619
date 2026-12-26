@@ -3,10 +3,37 @@
  * Handles Gaming Profile, Inventory (Cosmetics), Credits / Earned Points, and Spend / Equip operations.
  */
 
-const CORE_API_URL = import.meta.env.VITE_AXIM_CORE_URL || 'https://core.axim.us.com';
+const CORE_API_URL =
+  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_AXIM_CORE_URL) ||
+  'https://core.axim.us.com';
 const SELLDONE_SHOP_URL = 'https://shop.axim.us.com';
+const DEFAULT_EQUIPPED = {
+  piece_set: 'retro',
+  board_theme: 'neon_grid_cyan',
+};
 
-// Mock/Initial items available in the Neon Chess catalog
+function loadSavedEquipped() {
+  if (typeof localStorage === 'undefined') {
+    return { ...DEFAULT_EQUIPPED };
+  }
+  try {
+    const raw = localStorage.getItem('axim_user_equipped');
+    if (!raw) return { ...DEFAULT_EQUIPPED };
+    const parsed = JSON.parse(raw);
+    return {
+      piece_set: parsed?.piece_set || DEFAULT_EQUIPPED.piece_set,
+      board_theme: parsed?.board_theme || DEFAULT_EQUIPPED.board_theme,
+    };
+  } catch {
+    return { ...DEFAULT_EQUIPPED };
+  }
+}
+
+export function isFreeCatalogItem(item) {
+  return item?.price_earned_points === 0 && !item?.is_selldone_exclusive;
+}
+
+// Initial items available in the Neon Chess catalog
 export const DEFAULT_CATALOG = [
   {
     id: 'retro',
@@ -110,22 +137,18 @@ export class AximCoreGamingClient {
   async fetchProfile() {
     const token = this.getAuthToken ? this.getAuthToken() : null;
     if (!token) {
-      // Guest profile fallback
       this.profileCache = {
         isGuest: true,
-        credits: {
-          paid_credits: 0,
-          earned_points: 0,
-        },
-        inventory: DEFAULT_CATALOG.filter((i) => i.price_earned_points === 0),
-        equipped: {
-          piece_set: 'retro',
-          board_theme: 'neon_grid_cyan',
-        },
+        error: null,
+        credits: null,
+        inventory: DEFAULT_CATALOG.filter(isFreeCatalogItem),
+        equipped: loadSavedEquipped(),
       };
       this.notify();
       return this.profileCache;
     }
+
+    let errorMessage = 'Unable to load player profile.';
 
     try {
       const res = await fetch(`${CORE_API_URL}/v1/gaming/profile`, {
@@ -139,43 +162,31 @@ export class AximCoreGamingClient {
         const data = await res.json();
         this.profileCache = {
           isGuest: false,
+          error: null,
           credits: {
-            paid_credits: data.paid_credits || 0,
-            earned_points: data.earned_points || 0,
+            paid_credits: Number.isFinite(data.paid_credits) ? data.paid_credits : 0,
+            earned_points: Number.isFinite(data.earned_points) ? data.earned_points : 0,
           },
           inventory: (data.gaming_user_inventory || []).filter((item) =>
             item.game_compatibility?.includes('neon_chess')
           ),
-          equipped: data.equipped_items || {
-            piece_set: 'retro',
-            board_theme: 'neon_grid_cyan',
-          },
+          equipped: data.equipped_items || loadSavedEquipped(),
         };
         this.notify();
         return this.profileCache;
       }
-    } catch (err) {
-      console.warn('[AXiM Core] Profile fetch failed, using local session state:', err);
-    }
 
-    // Mock/fallback authenticated session state from localStorage
-    const savedInventory = localStorage.getItem('axim_user_inventory');
-    const savedEquipped = localStorage.getItem('axim_user_equipped');
-    const savedPoints = localStorage.getItem('axim_earned_points') || '500';
-    const savedCredits = localStorage.getItem('axim_paid_credits') || '100';
+      errorMessage = `Unable to load player profile (HTTP ${res.status}).`;
+    } catch (err) {
+      console.warn('[AXiM Core] Profile fetch failed:', err);
+    }
 
     this.profileCache = {
       isGuest: false,
-      credits: {
-        paid_credits: parseInt(savedCredits, 10),
-        earned_points: parseInt(savedPoints, 10),
-      },
-      inventory: savedInventory
-        ? JSON.parse(savedInventory)
-        : DEFAULT_CATALOG.filter((i) => i.price_earned_points === 0),
-      equipped: savedEquipped
-        ? JSON.parse(savedEquipped)
-        : { piece_set: 'retro', board_theme: 'neon_grid_cyan' },
+      error: errorMessage,
+      credits: null,
+      inventory: DEFAULT_CATALOG.filter(isFreeCatalogItem),
+      equipped: loadSavedEquipped(),
     };
     this.notify();
     return this.profileCache;
@@ -202,13 +213,25 @@ export class AximCoreGamingClient {
       }
     }
 
-    if (this.profileCache) {
-      this.profileCache.equipped[itemType] = itemId;
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('axim_user_equipped', JSON.stringify(this.profileCache.equipped));
-      }
-      this.notify();
+    if (!this.profileCache) {
+      this.profileCache = {
+        isGuest: !token,
+        error: null,
+        credits: null,
+        inventory: DEFAULT_CATALOG.filter(isFreeCatalogItem),
+        equipped: loadSavedEquipped(),
+      };
     }
+
+    this.profileCache.equipped = {
+      ...this.profileCache.equipped,
+      [itemType]: itemId,
+    };
+
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('axim_user_equipped', JSON.stringify(this.profileCache.equipped));
+    }
+    this.notify();
   }
 
   async spendCredits(itemId, costPoints) {
@@ -217,42 +240,41 @@ export class AximCoreGamingClient {
       throw new Error('Passport authentication required to unlock items.');
     }
 
-    if (this.profileCache && this.profileCache.credits.earned_points < costPoints) {
+    if (!this.profileCache || !this.profileCache.credits || this.profileCache.error) {
+      throw new Error('Player profile unavailable. Unable to verify balance.');
+    }
+
+    if (this.profileCache.credits.earned_points < costPoints) {
       throw new Error('Insufficient Earned Points.');
     }
 
-    try {
-      await fetch(`${CORE_API_URL}/v1/gaming/credits/spend`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          source_app: 'neon_chess',
-          bucket: 'earned_points',
-          amount: costPoints,
-          item_id: itemId,
-        }),
-      });
-    } catch (err) {
-      console.warn('[AXiM Core] Spend API fallback to local cache:', err);
+    const res = await fetch(`${CORE_API_URL}/v1/gaming/credits/spend`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        source_app: 'neon_chess',
+        bucket: 'earned_points',
+        amount: costPoints,
+        item_id: itemId,
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Unable to complete unlock (HTTP ${res.status}).`);
     }
 
-    // Update local cached state
-    if (this.profileCache) {
-      this.profileCache.credits.earned_points -= costPoints;
-      const target = DEFAULT_CATALOG.find((i) => i.id === itemId);
-      if (target && !this.profileCache.inventory.some((i) => i.id === itemId)) {
-        this.profileCache.inventory.push({ ...target, owned: true });
-      }
-      localStorage.setItem('axim_earned_points', this.profileCache.credits.earned_points.toString());
-      localStorage.setItem('axim_user_inventory', JSON.stringify(this.profileCache.inventory));
-      this.notify();
+    this.profileCache.credits.earned_points -= costPoints;
+    const target = DEFAULT_CATALOG.find((i) => i.id === itemId);
+    if (target && !this.profileCache.inventory.some((i) => i.id === itemId)) {
+      this.profileCache.inventory.push({ ...target, owned: true });
     }
+    this.notify();
   }
 }
 
-import { passportClient } from './passportClient';
+import { passportClient } from './passportClient.js';
 export const coreGamingClient = new AximCoreGamingClient(() => passportClient.getState().token);
 

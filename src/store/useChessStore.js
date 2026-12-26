@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { Chess } from 'chess.js';
-import { playMoveSound, playCaptureSound, playCheckmateSound, playCheckSound, playTickSound } from '../utils/SynthAudioEngine';
-import { fetchComputerMove, submitMatchTelemetry } from '../services/engineApi';
+import { playMoveSound, playCaptureSound, playCheckmateSound, playCheckSound, playTickSound } from '../utils/SynthAudioEngine.js';
+import { fetchComputerMove, submitMatchTelemetry } from '../services/engineApi.js';
 
 const DEFAULT_TIME = 600; // 10 minutes
 

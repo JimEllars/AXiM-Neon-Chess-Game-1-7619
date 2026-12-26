@@ -1,7 +1,11 @@
 import { Chess } from 'chess.js';
-import { getBestMove } from '../utils/ChessEngine';
+import { getBestMove } from '../utils/ChessEngine.js';
 
-const apiUrl = (path) => `${import.meta.env.BASE_URL}api/v1/chess/${path}`;
+const BASE_URL =
+  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL) ||
+  '/games/neon-chess/';
+
+const apiUrl = (path) => `${BASE_URL}api/v1/chess/${path}`;
 
 export const fetchComputerMove = async (fen, difficulty = 'normal') => {
   try {
@@ -40,16 +44,18 @@ export const fetchComputerMove = async (fen, difficulty = 'normal') => {
 };
 
 export const submitMatchTelemetry = async (pgn, result, matchType = 'pve_free', passportJwt = null) => {
-  console.log(`[EDGE GATEWAY] Submitting Match: ${result}`);
+  if (!passportJwt) {
+    return null;
+  }
 
-  const authHeader = passportJwt ? `Bearer ${passportJwt}` : 'Bearer AXIM_TEMP_DEV_TOKEN';
+  console.log(`[EDGE GATEWAY] Submitting Match: ${result}`);
 
   try {
     const response = await fetch(apiUrl('submit-match'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': authHeader
+        'Authorization': `Bearer ${passportJwt}`
       },
       body: JSON.stringify({
         pgn_string: pgn,

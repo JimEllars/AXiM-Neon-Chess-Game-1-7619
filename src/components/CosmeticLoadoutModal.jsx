@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { useChessStore } from '../store/useChessStore';
-import { coreGamingClient, DEFAULT_CATALOG } from '../services/coreGamingClient';
+import { coreGamingClient, DEFAULT_CATALOG, isFreeCatalogItem } from '../services/coreGamingClient';
 import { passportClient } from '../services/passportClient';
+import { PLAYER_ACCOUNTS_ENABLED } from '../config/featureFlags';
 import * as FiIcons from 'react-icons/fi';
 import SafeIcon from '../common/SafeIcon';
 
-const { FiShoppingBag, FiExternalLink, FiCheck, FiLock } = FiIcons;
+const { FiShoppingBag, FiExternalLink, FiCheck, FiLock, FiAlertTriangle } = FiIcons;
 
-export default function CosmeticLoadoutModal({ isOpen, onClose }) {
+export default function CosmeticLoadoutModal({ isOpen, onClose, accountsEnabled = PLAYER_ACCOUNTS_ENABLED }) {
   const { pieceSet, setPieceSet, boardTheme, setBoardTheme } = useChessStore();
   const [profile, setProfile] = useState(null);
   const [activeTab, setActiveTab] = useState('piece_set');
@@ -20,14 +21,17 @@ export default function CosmeticLoadoutModal({ isOpen, onClose }) {
 
   if (!isOpen) return null;
 
-  const authState = passportClient.getState();
+  const authState = accountsEnabled
+    ? passportClient.getState()
+    : { isAuthenticated: false, isGuest: true, token: null, user: null };
   const ownedItemIds = (profile?.inventory || []).map((i) => i.id);
-  const earnedPoints = profile?.credits?.earned_points ?? 0;
+  const earnedPoints = profile?.credits?.earned_points ?? null;
 
   const filteredItems = DEFAULT_CATALOG.filter((item) => item.type === activeTab);
 
   const handleEquip = async (item) => {
-    if (!authState.isAuthenticated) {
+    const isFree = isFreeCatalogItem(item);
+    if (!isFree && !authState.isAuthenticated) {
       alert('Sign in with AXiM Passport to persist and equip your owned cosmetics across games.');
       return;
     }
@@ -41,8 +45,13 @@ export default function CosmeticLoadoutModal({ isOpen, onClose }) {
   };
 
   const handleUnlock = async (item) => {
+    if (!accountsEnabled) return;
     if (!authState.isAuthenticated) {
       alert('Please connect your AXiM Passport to unlock items.');
+      return;
+    }
+    if (profile?.error || earnedPoints === null) {
+      alert('Player profile unavailable. Unable to verify balance.');
       return;
     }
     if (earnedPoints < item.price_earned_points) {
@@ -77,7 +86,9 @@ export default function CosmeticLoadoutModal({ isOpen, onClose }) {
                 AXiM Cosmetic Loadout
               </h2>
               <p className="text-[11px] font-mono text-cyan-500/60">
-                Cross-game themes, piece skins & Selldone Collector Drops
+                {accountsEnabled
+                  ? 'Cross-game themes, piece skins & Selldone Collector Drops'
+                  : 'Board themes & piece styles'}
               </p>
             </div>
           </div>
@@ -88,6 +99,16 @@ export default function CosmeticLoadoutModal({ isOpen, onClose }) {
             ✕
           </button>
         </div>
+
+        {accountsEnabled && authState.isAuthenticated && profile?.error && (
+          <div
+            role="alert"
+            className="mb-4 p-3 rounded-xl bg-rose-950/40 border border-rose-500/40 text-rose-300 font-mono text-xs flex items-center gap-2"
+          >
+            <SafeIcon icon={FiAlertTriangle} className="shrink-0" />
+            <span>{profile.error}</span>
+          </div>
+        )}
 
         {/* Slot Tabs */}
         <div className="flex gap-2 mb-6">
@@ -116,7 +137,8 @@ export default function CosmeticLoadoutModal({ isOpen, onClose }) {
         {/* Items Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-[360px] overflow-y-auto pr-1">
           {filteredItems.map((item) => {
-            const isOwned = item.price_earned_points === 0 || ownedItemIds.includes(item.id);
+            const isFree = isFreeCatalogItem(item);
+            const isOwned = isFree || (accountsEnabled && ownedItemIds.includes(item.id));
             const isEquipped = activeTab === 'piece_set' ? pieceSet === item.id : boardTheme === item.id;
 
             return (
@@ -149,17 +171,7 @@ export default function CosmeticLoadoutModal({ isOpen, onClose }) {
                 </div>
 
                 <div className="pt-2 border-t border-white/5 flex items-center justify-between">
-                  {item.is_selldone_exclusive ? (
-                    <a
-                      href={item.selldone_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-gradient-to-r from-amber-600/30 to-amber-500/20 border border-amber-500/50 hover:border-amber-400 text-amber-200 font-mono text-xs font-bold transition-all"
-                    >
-                      <SafeIcon icon={FiExternalLink} />
-                      <span>AXiM Selldone Shop (AR / Stripe)</span>
-                    </a>
-                  ) : isEquipped ? (
+                  {isEquipped ? (
                     <span className="flex items-center gap-1 text-cyan-400 font-mono text-xs font-bold">
                       <SafeIcon icon={FiCheck} /> EQUIPPED
                     </span>
@@ -170,11 +182,25 @@ export default function CosmeticLoadoutModal({ isOpen, onClose }) {
                     >
                       Equip Item
                     </button>
+                  ) : !accountsEnabled ? (
+                    <span className="w-full text-center py-1.5 px-3 rounded-lg border border-white/10 bg-white/5 text-white/50 font-mono text-xs uppercase tracking-wider">
+                      In development
+                    </span>
+                  ) : item.is_selldone_exclusive ? (
+                    <a
+                      href={item.selldone_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-gradient-to-r from-amber-600/30 to-amber-500/20 border border-amber-500/50 hover:border-amber-400 text-amber-200 font-mono text-xs font-bold transition-all"
+                    >
+                      <SafeIcon icon={FiExternalLink} />
+                      <span>AXiM Selldone Shop (AR / Stripe)</span>
+                    </a>
                   ) : (
                     <button
                       onClick={() => handleUnlock(item)}
-                      disabled={unlockingId === item.id}
-                      className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg border border-magenta-500/40 bg-magenta-500/10 hover:bg-magenta-500/20 text-magenta-300 font-mono text-xs font-semibold"
+                      disabled={unlockingId === item.id || !!profile?.error}
+                      className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg border border-magenta-500/40 bg-magenta-500/10 hover:bg-magenta-500/20 text-magenta-300 font-mono text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <SafeIcon icon={FiLock} />
                       <span>{item.price_earned_points} Earned Points</span>
@@ -189,7 +215,11 @@ export default function CosmeticLoadoutModal({ isOpen, onClose }) {
         {/* Footer info */}
         <div className="mt-6 pt-4 border-t border-cyan-500/20 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-cyan-500/60">
           <span>Game: neon_chess</span>
-          <span>Sync Protocol: POST /v1/gaming/inventory/equip</span>
+          <span>
+            {accountsEnabled
+              ? 'Sync Protocol: POST /v1/gaming/inventory/equip'
+              : 'Saved locally on this device'}
+          </span>
         </div>
 
       </div>
