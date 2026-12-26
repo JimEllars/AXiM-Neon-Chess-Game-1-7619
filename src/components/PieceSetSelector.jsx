@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useChessStore } from '../store/useChessStore';
+import { coreGamingClient } from '../services/coreGamingClient';
 import CosmeticLoadoutModal from './CosmeticLoadoutModal';
 import * as FiIcons from 'react-icons/fi';
 import SafeIcon from '../common/SafeIcon';
@@ -16,6 +17,11 @@ const sets = [
 export default function PieceSetSelector() {
   const { pieceSet, setPieceSet } = useChessStore();
   const [modalOpen, setModalOpen] = useState(false);
+
+  const handleSelectSet = (setId) => {
+    setPieceSet(setId);
+    coreGamingClient.equipItem('piece_set', setId);
+  };
 
   return (
     <div className="flex flex-col gap-2">
@@ -34,7 +40,7 @@ export default function PieceSetSelector() {
         {sets.map((set) => (
           <button
             key={set.id}
-            onClick={() => setPieceSet(set.id)}
+            onClick={() => handleSelectSet(set.id)}
             className={`flex-1 py-1 px-1 border font-mono text-[9px] transition-all duration-300 rounded flex flex-col items-center justify-center min-h-[40px] ${
               pieceSet === set.id 
                 ? 'bg-cyan-500/10 border-cyan-500 text-cyan-400 shadow-[0_0_15px_rgba(0,240,255,0.3)]' 

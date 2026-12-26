@@ -117,21 +117,6 @@ export class AximPassportClient {
     }
   }
 
-  loginWithDemo() {
-    // Generate valid signed demo JWT structure for testing/dev environments
-    const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-    const payload = btoa(
-      JSON.stringify({
-        sub: 'axim_usr_998124',
-        username: 'CyberTactician',
-        wallet_address: '0x71C...49A2',
-        exp: Math.floor(Date.now() / 1000) + 86400,
-      })
-    );
-    const signature = btoa('mock_verified_signature');
-    this.setToken(`${header}.${payload}.${signature}`);
-  }
-
   logout() {
     this.clearSession();
   }
