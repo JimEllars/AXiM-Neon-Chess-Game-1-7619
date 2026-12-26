@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { useChessStore } from '../store/useChessStore';
 import { playSelectSound } from '../utils/SynthAudioEngine';
+import { canControlPiece, isPromotionMove, resolveSquareTap } from '../utils/boardInteraction';
 import * as FaIcons from 'react-icons/fa';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -12,21 +13,15 @@ const {
 
 export default function NeonBoard() {
   const { 
-    fen, makeMove, isComputerThinking, game, 
+    fen, makeMove, isComputerThinking, game, gameMode, gameOver,
     showHints, optionSquares, setOptionSquares, 
     pieceSet, boardTheme, lastMove, boardOrientation,
-    selectedSquare, setSelectedSquare
+    selectedSquare, setSelectedSquare, needsResume, resumeGame, pendingDrawOffer
   } = useChessStore();
 
   const [pendingPromotion, setPendingPromotion] = React.useState(null);
 
-  const checkIsPromotion = (from, to) => {
-    const piece = game.get(from);
-    if (!piece || piece.type !== 'p') return false;
-    const isWhitePromotion = piece.color === 'w' && from[1] === '7' && to[1] === '8';
-    const isBlackPromotion = piece.color === 'b' && from[1] === '2' && to[1] === '1';
-    return isWhitePromotion || isBlackPromotion;
-  };
+  const isBoardLocked = isComputerThinking || Boolean(gameOver) || needsResume || Boolean(pendingDrawOffer);
 
   const handleExecuteMove = (from, to, promotion = 'q') => {
     const move = makeMove({
@@ -41,8 +36,10 @@ export default function NeonBoard() {
   };
 
   const onDrop = (sourceSquare, targetSquare) => {
-    if (isComputerThinking) return false;
-    if (checkIsPromotion(sourceSquare, targetSquare)) {
+    if (isBoardLocked) return false;
+    const piece = game.get(sourceSquare);
+    if (!canControlPiece({ piece, game, gameMode })) return false;
+    if (isPromotionMove(game, sourceSquare, targetSquare)) {
       setPendingPromotion({ from: sourceSquare, to: targetSquare });
       return false;
     }
@@ -50,69 +47,33 @@ export default function NeonBoard() {
   };
 
   const onSquareClick = (square) => {
-    if (!showHints || isComputerThinking || pendingPromotion) return;
+    const result = resolveSquareTap({
+      square,
+      selectedSquare,
+      game,
+      gameMode,
+      isBoardLocked,
+      pendingPromotion,
+    });
 
-    const piece = game.get(square);
-    const isPlayersTurn = piece && piece.color === game.turn();
-
-    if (selectedSquare === square) {
-      // Cancel selection if tapping the same piece again
+    if (result.action === 'ignore') return;
+    if (result.action === 'clear') {
       setSelectedSquare(null);
       setOptionSquares({});
       return;
     }
-
-    if (selectedSquare) {
-      // Tap 2: Try to move
-      const moves = game.moves({ square: selectedSquare, verbose: true });
-      const isValidMove = moves.some((m) => m.to === square);
-
-      if (isValidMove) {
-        if (checkIsPromotion(selectedSquare, square)) {
-          setPendingPromotion({ from: selectedSquare, to: square });
-          return;
-        }
-
-        const move = handleExecuteMove(selectedSquare, square);
-        if (move) return;
-      } else if (isPlayersTurn) {
-         // Selected a different piece belonging to the player, update selection
-         setSelectedSquare(square);
-         playSelectSound();
-         const newMoves = game.moves({ square, verbose: true });
-         const newSquares = {};
-         newMoves.forEach((move) => {
-           newSquares[move.to] = {
-             background: game.get(move.to) && game.get(move.to).color !== game.get(square).color
-                 ? 'radial-gradient(circle, rgba(255, 0, 127, 0.6) 25%, transparent 25%)'
-                 : 'radial-gradient(circle, rgba(0, 240, 255, 0.4) 25%, transparent 25%)',
-             borderRadius: '50%',
-           };
-         });
-         setOptionSquares(newSquares);
-         return;
-      }
+    if (result.action === 'promote') {
+      setPendingPromotion({ from: result.from, to: result.to });
+      return;
     }
-
-    if (isPlayersTurn) {
-      // Select piece
-      setSelectedSquare(square);
+    if (result.action === 'move') {
+      handleExecuteMove(result.from, result.to);
+      return;
+    }
+    if (result.action === 'select') {
+      setSelectedSquare(result.square);
       playSelectSound();
-      const moves = game.moves({ square, verbose: true });
-      const newSquares = {};
-      moves.forEach((move) => {
-        newSquares[move.to] = {
-          background: game.get(move.to) && game.get(move.to).color !== game.get(square).color
-                 ? 'radial-gradient(circle, rgba(255, 0, 127, 0.6) 25%, transparent 25%)'
-                 : 'radial-gradient(circle, rgba(0, 240, 255, 0.4) 25%, transparent 25%)',
-          borderRadius: '50%',
-        };
-      });
-      setOptionSquares(newSquares);
-    } else {
-      // Tapped empty square or opponent's piece without having selected a piece to move
-      setSelectedSquare(null);
-      setOptionSquares({});
+      setOptionSquares(result.optionSquares);
     }
   };
 
@@ -133,7 +94,9 @@ export default function NeonBoard() {
       });
     });
 
-    Object.assign(styles, optionSquares);
+    if (showHints) {
+      Object.assign(styles, optionSquares);
+    }
 
     if (lastMove) {
       styles[lastMove.from] = { ...styles[lastMove.from], backgroundColor: 'rgba(255, 255, 255, 0.05)' };
@@ -148,7 +111,7 @@ export default function NeonBoard() {
     }
 
     return styles;
-  }, [optionSquares, lastMove, pieceSet, selectedSquare]);
+  }, [optionSquares, showHints, lastMove, pieceSet, selectedSquare]);
 
   const customPieces = useMemo(() => {
     if (pieceSet !== 'retro' && pieceSet !== 'digital') return undefined;
@@ -203,7 +166,14 @@ export default function NeonBoard() {
       )}
 
       <Chessboard 
-        arePiecesDraggable={!isComputerThinking}
+        arePiecesDraggable={!isBoardLocked}
+        isDraggablePiece={({ piece }) => {
+          if (isBoardLocked) return false;
+          if (gameMode === 'ai') {
+            return piece.startsWith('w') && game.turn() === 'w';
+          }
+          return piece.startsWith(game.turn());
+        }}
         id="NeonChess" 
         position={fen} 
         onPieceDrop={onDrop}
@@ -236,11 +206,45 @@ export default function NeonBoard() {
       </div>
 
       <AnimatePresence>
-        {game.isCheck() && (
-          <motion.div initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 pointer-events-none">
-            <div className="px-8 py-3 bg-rose-600/20 border-2 border-rose-500 text-rose-500 font-mono font-black text-4xl italic tracking-tighter uppercase neon-text-magenta animate-pulse">
+        {game.isCheck() && !needsResume && !gameOver && (
+          <motion.div initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-40 pointer-events-none">
+            <div className="px-6 sm:px-8 py-3 bg-rose-600/20 border-2 border-rose-500 text-rose-500 font-mono font-black text-2xl sm:text-4xl italic tracking-tighter uppercase neon-text-magenta animate-pulse text-center">
               System Breach: Check
             </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Paused / Restored Game Overlay */}
+      <AnimatePresence>
+        {needsResume && !gameOver && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm rounded-xl p-4"
+          >
+            <motion.div
+              initial={{ scale: 0.92, y: 8 }}
+              animate={{ scale: 1, y: 0 }}
+              className="bg-[#0b0e17] border-2 border-cyan-400 p-6 rounded-2xl shadow-[0_0_40px_rgba(0,240,255,0.35)] text-center max-w-xs w-full"
+            >
+              <p className="text-[10px] font-mono uppercase tracking-[0.3em] text-cyan-400/80 mb-1">
+                Saved Match Restored
+              </p>
+              <h3 className="text-xl font-black font-mono text-white uppercase tracking-wider mb-2">
+                Game Paused
+              </h3>
+              <p className="text-[11px] font-mono text-white/60 mb-5">
+                Clocks are paused. Click Resume to continue from this position.
+              </p>
+              <button
+                onClick={resumeGame}
+                className="w-full py-3 bg-cyan-500 text-black font-bold font-mono uppercase tracking-widest hover:bg-cyan-400 transition-all rounded-lg shadow-[0_0_20px_rgba(0,240,255,0.4)]"
+              >
+                Resume
+              </button>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>

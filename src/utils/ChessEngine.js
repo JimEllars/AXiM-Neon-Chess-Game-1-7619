@@ -4,7 +4,7 @@
  */
 const pieceValues = { p: 10, n: 30, b: 30, r: 50, q: 90, k: 900 };
 
-const evaluateBoard = (game) => {
+export const evaluateBoard = (game) => {
   let totalEvaluation = 0;
   const board = game.board();
   for (let i = 0; i < 8; i++) {

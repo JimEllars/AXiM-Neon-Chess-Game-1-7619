@@ -21,7 +21,8 @@ export default function AximPassportHeader({ accountsEnabled = PLAYER_ACCOUNTS_E
   useEffect(() => {
     const unsubProfile = coreGamingClient.subscribe((prof) => {
       setProfile(prof);
-      if (prof?.equipped?.piece_set) {
+      const currentState = useChessStore.getState();
+      if (prof?.equipped?.piece_set && !currentState.needsResume) {
         setPieceSet(prof.equipped.piece_set);
       }
       if (prof?.equipped?.board_theme) {
