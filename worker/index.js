@@ -206,7 +206,15 @@ const submitMatch = async (request, env) => {
     }
 
     // AXiM Core reward submission (idempotent)
-    const referenceId = `match_${crypto.randomUUID()}`;
+    const digestInput = new TextEncoder().encode(
+      `${passportJwt}\n${pgn_string}\n${result}\n${match_type}`
+    );
+    const digestBuffer = await crypto.subtle.digest('SHA-256', digestInput);
+    const digestHex = Array.from(
+      new Uint8Array(digestBuffer),
+      (byte) => byte.toString(16).padStart(2, '0')
+    ).join('');
+    const referenceId = `match_${digestHex.slice(0, 32)}`;
     try {
       const coreResponse = await fetch(`${env.AXIM_CORE_URL}/v1/gaming/credits/award`, {
         method: 'POST',
