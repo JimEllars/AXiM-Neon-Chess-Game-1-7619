@@ -40,15 +40,15 @@ function App() {
         transition={{ duration: 0.8 }}
         className="w-full max-w-[950px] z-10 flex flex-col items-center"
       >
-        <div className="text-center mb-6 relative">
+        <div className="text-center mb-6 relative w-full px-2">
           <motion.h1 
-            className="text-4xl sm:text-6xl font-black tracking-[0.3em] text-transparent bg-clip-text bg-gradient-to-b from-cyan-300 via-cyan-500 to-blue-800 neon-text-cyan font-mono uppercase italic"
+            className="text-3xl sm:text-6xl font-black tracking-[0.2em] sm:tracking-[0.3em] text-transparent bg-clip-text bg-gradient-to-b from-cyan-300 via-cyan-500 to-blue-800 neon-text-cyan font-mono uppercase italic"
             animate={{ skewX: [-1, 1, -1] }}
             transition={{ repeat: Infinity, duration: 4 }}
           >
             Neon Chess
           </motion.h1>
-          <div className="flex items-center justify-center gap-6 mt-3">
+          <div className="hidden sm:flex items-center justify-center gap-6 mt-3">
             <div className="h-[1px] flex-1 max-w-[100px] bg-gradient-to-r from-transparent to-cyan-500/50"></div>
             <p className="text-cyan-500/60 font-mono text-[10px] tracking-[0.4em] uppercase whitespace-nowrap">
               AXiM Ecosystem Connected Interface v1.3.0

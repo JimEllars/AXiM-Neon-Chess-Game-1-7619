@@ -19,8 +19,8 @@ export default function GameOverModal() {
             animate={{ scale: 1, y: 0 }}
             className="bg-[#0a0a0f] border-2 border-cyan-500 p-8 rounded-xl shadow-[0_0_50px_rgba(0,240,255,0.3)] max-w-sm w-full text-center"
           >
-            <h2 className="text-xs text-cyan-500 uppercase tracking-[0.4em] mb-2 font-mono">Session Terminated</h2>
-            <div className="text-4xl font-black text-white mb-6 font-mono neon-text-cyan uppercase italic">
+            <h2 className="text-xs text-cyan-500 uppercase tracking-[0.4em] mb-2 font-mono">Match Complete</h2>
+            <div className="text-2xl sm:text-3xl font-black text-white mb-6 font-mono neon-text-cyan uppercase italic leading-tight">
               {gameOver}
             </div>
             

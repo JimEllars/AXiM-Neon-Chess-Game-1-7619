@@ -92,7 +92,7 @@ test('with no token, a guest can start, finish, and restart a game without sendi
     assert.equal(await useChessStore.getState().makeMove({ from: 'g2', to: 'g4' }), true);
     assert.equal(await useChessStore.getState().makeMove({ from: 'd8', to: 'h4' }), true);
 
-    assert.equal(useChessStore.getState().gameOver, 'CHECKMATE');
+    assert.equal(useChessStore.getState().gameOver, 'Black wins by checkmate');
     assert.equal(fetchCalled, false, 'guest match completion should not send a fake dev token');
 
     // Restart the game

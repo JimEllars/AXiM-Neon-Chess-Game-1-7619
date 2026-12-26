@@ -48,42 +48,6 @@ const parseJson = async (request) => {
 };
 
 
-let wasmModule = null;
-let wasmInstance = null;
-
-async function loadStockfishWasm(env) {
-  if (wasmInstance) return wasmInstance;
-
-  if (!wasmModule) {
-    try {
-      const wasmResponse = await fetch('https://unpkg.com/stockfish.wasm@0.10.0/stockfish.wasm');
-      if (!wasmResponse.ok) {
-        throw new Error('Failed to fetch stockfish.wasm from CDN');
-      }
-      const wasmBuffer = await wasmResponse.arrayBuffer();
-      wasmModule = await WebAssembly.compile(wasmBuffer);
-    } catch (e) {
-      console.error('Failed to load WASM module', e);
-      return null;
-    }
-  }
-
-  const importObject = {
-    env: {
-      memory: new WebAssembly.Memory({ initial: 32, maximum: 256 })
-    }
-  };
-
-  try {
-    wasmInstance = await WebAssembly.instantiate(wasmModule, importObject);
-  } catch (e) {
-    console.error('WASM Instantiation failed', e);
-    wasmInstance = { error: true };
-  }
-
-  return wasmInstance;
-}
-
 const computerMove = async (request, env) => {
   if (request.method !== 'POST') {
     return json({ error: 'Method not allowed.' }, 405);
@@ -120,22 +84,8 @@ const computerMove = async (request, env) => {
       return json({ error: 'Invalid chess position or difficulty.' }, 400);
     }
 
-    const instance = await loadStockfishWasm(env);
-    let bestMove = null;
-
-    if (instance && !instance.error && typeof instance.exports.calculateMove === 'function') {
-        // Assuming a `calculateMove` or similar signature. But since it's just a raw binary, we fallback
-        try {
-            bestMove = instance.exports.calculateMove(fen);
-        } catch(e) {
-            console.error('WASM calculation error', e);
-        }
-    }
-
-    if (!bestMove) {
-        const game = new Chess(fen);
-        bestMove = getBestMove(game, difficulty);
-    }
+    const game = new Chess(fen);
+    const bestMove = getBestMove(game, difficulty);
 
     return json({ bestMove });
   } catch (error) {
